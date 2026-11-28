@@ -1,118 +1,120 @@
-// The quarry grid, and how a seed becomes a place.
+// The quarry grid and the seed-to-terrain pipeline.
 //
-// Two islands: a floor island you can walk on and dig into, and a hanging island overhead
-// whose underside is a second floor once gravity points up. Between them is the open quarry,
-// and past the hanging island's ends the sky is a void. Loose blocks (sand, gravel) always
-// drop the way gravity points, so a flip turns a ceiling of sand into a rockslide.
+// Layout: a hanging island near the top whose underside is a walkable "floor" once gravity
+// points up, and a ground island across the bottom. In between is open chasm; past the hanging
+// island's ends there is nothing at all, so an over-confident flip over the gap is fatal.
+// Sand and gravel count as loose, so they always fall the way gravity points.
+
 import {
-  AIR, BEDROCK, BLOCKS, CRYSTAL, DIRT, FLIPSTONE, GEM, GEMS, GEMS_ABOVE, GEMS_BELOW,
+  AIR, BEDROCK, BLOCKS, CRYSTAL, DIRT, FLIPSTONE, GEM, GEMS_ABOVE, GEMS_BELOW,
   GRASS, GRAVEL, LAVA, SAND, STONE, WORLD,
 } from './config.js';
 
 const W = WORLD.width;
 const H = WORLD.height;
 
-const HANGING = { left: 6, right: 6, underside: 16, thickness: 7 };
-const FLOOR = { surface: 28 };
+// Hanging island: how far in from each end, the underside row, and slab thickness.
+const HANG = { inset: 6, underside: 16, depth: 7 };
+const GROUND = 28;
+const SPAWN = Math.floor(W / 2);
 
-export const SPAWN_COLUMN = Math.floor(W / 2);
-
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const between = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export function createWorld(random) {
   const cells = new Uint8Array(W * H);
+  const spawn = { x: SPAWN };
+
   const state = {
     cells,
-    gems: [],                       // [x, y] of every flip-gem still in the rock
-    surface: new Int16Array(W).fill(-1),  // floor island top row, -1 where there is none
-    ceiling: new Int16Array(W).fill(-1),  // hanging island underside row
+    spawnX: SPAWN,
     gravity: 1,
+    gems: [],
+    surface: new Int16Array(W).fill(-1),
+    ceiling: new Int16Array(W).fill(-1),
   };
-  const spawn = { x: SPAWN_COLUMN };
 
-  const index = (x, y) => y * W + x;
+  const idx = (x, y) => y * W + x;
   const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-  const get = (x, y) => (inside(x, y) ? cells[index(x, y)] : AIR);
-  const set = (x, y, id) => { if (inside(x, y)) cells[index(x, y)] = id; };
-  const solid = (x, y) => (inside(x, y) ? BLOCKS[cells[index(x, y)]].solid : false);
-  const isLava = (x, y) => get(x, y) === LAVA;
+  const get = (x, y) => (inside(x, y) ? cells[idx(x, y)] : AIR);
+  const solid = (x, y) => inside(x, y) && BLOCKS[cells[idx(x, y)]].solid === true;
 
-  // ---------------------------------------------------------------- generation
+  function put(x, y, id) {
+    if (inside(x, y)) cells[idx(x, y)] = id;
+  }
 
-  function carveIslands() {
-    state.surface.fill(-1);
-    state.ceiling.fill(-1);
+  // ---------------------------------------------------------------- stages
 
-    // The hanging island: a ragged slab whose underside is a walkable ceiling.
-    let under = HANGING.underside;
-    for (let x = HANGING.left; x < W - HANGING.right; x += 1) {
-      under += Math.round((random() - 0.5) * 2.2);
-      under = clamp(under, HANGING.underside - 2, HANGING.underside + 2);
+  function shapeHanging() {
+    let under = HANG.underside;
+    for (let x = HANG.inset; x < W - HANG.inset; x += 1) {
+      under = between(under + Math.round((random() - 0.5) * 2.2), HANG.underside - 2, HANG.underside + 2);
       state.ceiling[x] = under;
-      const top = under - HANGING.thickness + 1;
+      const top = under - HANG.depth + 1;
       for (let y = top; y <= under; y += 1) {
         const depth = under - y;
-        set(x, y, depth === 0 ? GRASS : depth <= 2 ? DIRT : STONE);
+        put(x, y, depth === 0 ? GRASS : depth < 3 ? DIRT : STONE);
       }
-      // Stalactites give the ceiling a skyline instead of a ruler edge.
-      if (random() < 0.14) set(x, under + 1, STONE);
-      if (random() < 0.05) set(x, under + 2, STONE);
-    }
-
-    // The floor island: the spawn column is flattened so a new run always starts on level ground.
-    let ground = FLOOR.surface;
-    for (let x = 0; x < W; x += 1) {
-      ground += Math.round((random() - 0.5) * 2);
-      ground = clamp(ground, FLOOR.surface - 2, FLOOR.surface + 3);
-      if (Math.abs(x - SPAWN_COLUMN) <= 2) ground = FLOOR.surface;
-      state.surface[x] = ground;
-      for (let y = ground; y < H; y += 1) {
-        const depth = y - ground;
-        set(x, y, depth === 0 ? GRASS : depth <= 2 ? DIRT : STONE);
-      }
-      set(x, H - 1, BEDROCK);
-      set(x, H - 2, BEDROCK);
-      set(x, H - 3, STONE);
+      // Drip a few stalactites so the underside is not a ruler-straight edge.
+      if (random() < 0.14) put(x, under + 1, STONE);
+      if (random() < 0.05) put(x, under + 2, STONE);
     }
   }
 
-  function carveCaves() {
-    for (let n = 0; n < 5; n += 1) {
+  function shapeGround() {
+    let top = GROUND;
+    for (let x = 0; x < W; x += 1) {
+      top = between(top + Math.round((random() - 0.5) * 2), GROUND - 2, GROUND + 3);
+      if (Math.abs(x - SPAWN) <= 2) top = GROUND; // flat spawn pad, every run
+      state.surface[x] = top;
+      for (let y = top; y < H; y += 1) {
+        const depth = y - top;
+        put(x, y, depth === 0 ? GRASS : depth < 3 ? DIRT : STONE);
+      }
+      put(x, H - 1, BEDROCK);
+      put(x, H - 2, BEDROCK);
+      put(x, H - 3, STONE);
+    }
+  }
+
+  function shapeCaves() {
+    for (let c = 0; c < 5; c += 1) {
       let x = 12 + Math.floor(random() * (W - 24));
-      let y = clamp(state.surface[x] + 4 + Math.floor(random() * 5), 4, H - 6);
-      let dir = random() < 0.5 ? -1 : 1;
-      const length = 28 + Math.floor(random() * 34);
-      for (let i = 0; i < length; i += 1) {
+      let y = between(state.surface[x] + 4 + Math.floor(random() * 5), 4, H - 6);
+      let heading = random() < 0.5 ? -1 : 1;
+      const run = 28 + Math.floor(random() * 34);
+      for (let step = 0; step < run; step += 1) {
         const radius = random() < 0.24 ? 2 : 1;
         for (let dx = -radius; dx <= radius; dx += 1) {
           for (let dy = -1; dy <= 1; dy += 1) {
-            const cx = clamp(x + dx, 2, W - 3);
-            const cy = clamp(y + dy, 2, H - 5);
-            if (cy > state.surface[cx] + 2) set(cx, cy, AIR);
+            const cx = between(x + dx, 2, W - 3);
+            const cy = between(y + dy, 2, H - 5);
+            if (cy > state.surface[cx] + 2) put(cx, cy, AIR);
           }
         }
-        x = clamp(x + dir, 3, W - 4);
-        if (random() < 0.2) dir = -dir;
+        x = between(x + heading, 3, W - 4);
+        if (random() < 0.2) heading = -heading;
         if (random() < 0.55) y += random() < 0.5 ? 1 : -1;
-        y = clamp(y, state.surface[x] + 3, H - 6);
+        y = between(y, state.surface[x] + 3, H - 6);
       }
     }
   }
 
-  function sprinkle(id, blobs, size, xMin, xMax, yMin, yMax) {
-    for (let b = 0; b < blobs; b += 1) {
-      let x = xMin + Math.floor(random() * (xMax - xMin));
-      let y = yMin + Math.floor(random() * (yMax - yMin));
-      for (let i = 0; i < size; i += 1) {
+  // A vein is a short random walk that swaps rock for ore; it never eats the surface skin.
+  function vein(id, veins, length, box) {
+    const [ax, bx, ay, by] = box;
+    for (let v = 0; v < veins; v += 1) {
+      let x = ax + Math.floor(random() * (bx - ax));
+      let y = ay + Math.floor(random() * (by - ay));
+      for (let i = 0; i < length; i += 1) {
         const here = get(x, y);
-        if (here === STONE || here === DIRT) set(x, y, id);
-        x = clamp(x + Math.floor(random() * 3) - 1, 1, W - 2);
-        y = clamp(y + Math.floor(random() * 3) - 1, 1, H - 2);
+        if (here === STONE || here === DIRT) put(x, y, id);
+        x = between(x + Math.floor(random() * 3) - 1, 1, W - 2);
+        y = between(y + Math.floor(random() * 3) - 1, 1, H - 2);
       }
     }
   }
 
-  function carveLava() {
+  function pourLava() {
     for (let pool = 0; pool < 5; pool += 1) {
       const cx = 14 + Math.floor(random() * (W - 28));
       const cy = H - 7 + Math.floor(random() * 3);
@@ -121,110 +123,123 @@ export function createWorld(random) {
         for (let dy = 0; dy < 2; dy += 1) {
           const x = cx + dx;
           const y = cy + dy;
-          if (x > 1 && x < W - 2 && y < H - 3) {
-            set(x, y, LAVA);
-            if (dy === 0 && get(x, y - 1) === AIR) set(x, y - 1, STONE);
-          }
+          if (x <= 1 || x >= W - 2 || y >= H - 3) continue;
+          put(x, y, LAVA);
+          if (dy === 0 && get(x, y - 1) === AIR) put(x, y - 1, STONE);
         }
       }
     }
   }
 
-  function buryGems() {
+  function seatGems() {
     state.gems.length = 0;
 
+    // Buried under the ground island: spread along the width, deep enough to need digging.
     for (let i = 0; i < GEMS_BELOW; i += 1) {
-      const x = clamp(Math.round(9 + ((i + 0.5) / GEMS_BELOW) * (W - 18) + (random() - 0.5) * 9), 3, W - 4);
-      const y = clamp(state.surface[x] + 5 + Math.floor(random() * 5), 6, H - 8);
-      set(x, y, GEM);
-      // Seat it in rock so it reads as buried, and never in lava.
-      if (!BLOCKS[get(x, y - 1)].solid) set(x, y - 1, STONE);
-      if (!BLOCKS[get(x, y + 1)].solid) set(x, y + 1, STONE);
+      const base = 9 + ((i + 0.5) / GEMS_BELOW) * (W - 18) + (random() - 0.5) * 9;
+      const x = between(Math.round(base), 3, W - 4);
+      const y = between(state.surface[x] + 5 + Math.floor(random() * 5), 6, H - 8);
+      put(x, y, GEM);
+      if (!BLOCKS[get(x, y - 1)].solid) put(x, y - 1, STONE);
+      if (!BLOCKS[get(x, y + 1)].solid) put(x, y + 1, STONE);
       state.gems.push([x, y]);
     }
 
+    // Wedged inside the hanging island, reachable only from below after a flip.
     for (let i = 0; i < GEMS_ABOVE; i += 1) {
-      const x = clamp(Math.round(12 + ((i + 0.5) / GEMS_ABOVE) * (W - 26) + (random() - 0.5) * 9), HANGING.left + 2, W - HANGING.right - 3);
-      const top = state.ceiling[x] - HANGING.thickness + 1;
-      const y = clamp(top + 1 + Math.floor(random() * (HANGING.thickness - 3)), top + 1, state.ceiling[x] - 1);
-      set(x, y, GEM);
+      const base = 12 + ((i + 0.5) / GEMS_ABOVE) * (W - 26) + (random() - 0.5) * 9;
+      const x = between(Math.round(base), HANG.inset + 2, W - HANG.inset - 3);
+      const top = state.ceiling[x] - HANG.depth + 1;
+      const y = between(top + 1 + Math.floor(random() * (HANG.depth - 3)), top + 1, state.ceiling[x] - 1);
+      put(x, y, GEM);
       state.gems.push([x, y]);
     }
   }
 
-  function sweepLavaAround() {
-    // A gem must never sit in lava, and the spawn must never be a lava bath.
+  function clearLavaNearGemsAndSpawn() {
     for (const [gx, gy] of state.gems) {
       for (let dx = -1; dx <= 1; dx += 1) {
         for (let dy = -1; dy <= 1; dy += 1) {
-          if (get(gx + dx, gy + dy) === LAVA) set(gx + dx, gy + dy, STONE);
+          if (get(gx + dx, gy + dy) === LAVA) put(gx + dx, gy + dy, STONE);
         }
       }
     }
+    const mouth = state.surface[SPAWN];
     for (let dx = -3; dx <= 3; dx += 1) {
       for (let dy = 0; dy < 4; dy += 1) {
-        if (isLava(spawn.x + dx, state.surface[spawn.x] - dy)) set(spawn.x + dx, state.surface[spawn.x] - dy, AIR);
+        if (get(SPAWN + dx, mouth - dy) === LAVA) put(SPAWN + dx, mouth - dy, AIR);
       }
     }
   }
 
   function generate() {
     cells.fill(AIR);
-    carveIslands();
-    carveCaves();
-    // Sand and gravel sit shallow; the good ore is deeper. The hanging island has its own veins.
-    sprinkle(SAND, 5, 12, 4, W - 4, FLOOR.surface + 1, FLOOR.surface + 9);
-    sprinkle(GRAVEL, 5, 10, 4, W - 4, FLOOR.surface + 3, H - 8);
-    sprinkle(CRYSTAL, 6, 9, 4, W - 4, FLOOR.surface + 7, H - 7);
-    sprinkle(FLIPSTONE, 7, 8, 4, W - 4, FLOOR.surface + 9, H - 6);
-    sprinkle(SAND, 2, 8, HANGING.left + 1, W - HANGING.right - 1, HANGING.underside - 6, HANGING.underside - 1);
-    sprinkle(CRYSTAL, 2, 6, HANGING.left + 1, W - HANGING.right - 1, HANGING.underside - 6, HANGING.underside - 1);
-    sprinkle(FLIPSTONE, 2, 5, HANGING.left + 1, W - HANGING.right - 1, HANGING.underside - 6, HANGING.underside - 1);
-    carveLava();
-    buryGems();
-    sweepLavaAround();
-    spawn.x = SPAWN_COLUMN;
+    state.surface.fill(-1);
+    state.ceiling.fill(-1);
+    shapeHanging();
+    shapeGround();
+    shapeCaves();
+
+    const islandBox = [4, W - 4, GROUND + 1, H - 6];
+    vein(SAND, 5, 12, [4, W - 4, GROUND + 1, GROUND + 10]);
+    vein(GRAVEL, 5, 10, islandBox);
+    vein(CRYSTAL, 6, 9, [4, W - 4, GROUND + 7, H - 7]);
+    vein(FLIPSTONE, 7, 8, [4, W - 4, GROUND + 9, H - 6]);
+
+    const hangBox = [HANG.inset + 1, W - HANG.inset - 1, HANG.underside - 6, HANG.underside];
+    vein(SAND, 2, 8, hangBox);
+    vein(CRYSTAL, 2, 6, hangBox);
+    vein(FLIPSTONE, 2, 5, hangBox);
+
+    pourLava();
+    seatGems();
+    clearLavaNearGemsAndSpawn();
+    state.gravity = 1;
+    spawn.x = SPAWN;
     return state;
   }
 
   // ---------------------------------------------------------------- play
 
-  // Breaks a cell and hands back what it held. Bedrock and lava refuse.
+  /** Remove a cell; returns the id that was there (AIR if it refused). */
   function dig(x, y) {
-    const id = get(x, y);
-    if (id === AIR || id === BEDROCK || id === LAVA || !inside(x, y)) return AIR;
-    set(x, y, AIR);
+    if (!inside(x, y)) return AIR;
+    const id = cells[idx(x, y)];
+    if (id === AIR || id === BEDROCK || id === LAVA) return AIR;
+    put(x, y, AIR);
     if (id === GEM) state.gems = state.gems.filter(([gx, gy]) => gx !== x || gy !== y);
     return id;
   }
 
   function place(x, y, id) {
     if (!inside(x, y) || get(x, y) !== AIR) return false;
-    set(x, y, id);
+    put(x, y, id);
     return true;
   }
 
-  // One tick of falling stone in the direction gravity points. Returns the blocks that moved,
-  // so the run can kick up dust and crush whoever stands in the way.
+  /**
+   * One pass of loose-block settling in the gravity direction.
+   * Returns the cells that moved so the caller can dust them and crush whatever stands there.
+   */
   function settle(gravity) {
     state.gravity = gravity;
-    const step = gravity > 0 ? 1 : -1;
+    const dir = gravity > 0 ? 1 : -1;
     const moved = [];
-    const yStart = gravity > 0 ? H - 2 : 1;
-    const yEnd = gravity > 0 ? 0 : H - 1;
-    for (let y = yStart; y !== yEnd; y -= step) {
+    const from = gravity > 0 ? H - 2 : 1;
+    const to = gravity > 0 ? 0 : H - 1;
+    for (let y = from; y !== to; y -= dir) {
       if (y < 1 || y > H - 2) continue;
       for (let x = 1; x < W - 1; x += 1) {
-        const id = get(x, y);
-        if (!BLOCKS[id].loose) continue;
-        const target = get(x, y + step);
-        if (target === AIR) {
-          set(x, y + step, id);
-          set(x, y, AIR);
-          moved.push({ x, y: y + step, id, vanished: false });
-        } else if (target === LAVA) {
-          set(x, y, AIR);
-          moved.push({ x, y: y + step, id, vanished: true });
+        const id = cells[idx(x, y)];
+        if (BLOCKS[id].loose !== true) continue;
+        const ahead = get(x, y + dir);
+        if (ahead === AIR) {
+          put(x, y + dir, id);
+          put(x, y, AIR);
+          moved.push({ x, y: y + dir, id, gone: false });
+        } else if (ahead === LAVA) {
+          put(x, y, AIR);
+          moved.push({ x, y: y + dir, id, gone: true });
         }
       }
     }
@@ -246,7 +261,19 @@ export function createWorld(random) {
   generate();
 
   return {
-    width: W, height: H, state, spawn,
-    get, set, solid, inside, dig, place, settle, generate, findSurface, findCeiling,
+    width: W,
+    height: H,
+    state,
+    spawn,
+    get,
+    put,
+    solid,
+    inside,
+    dig,
+    place,
+    settle,
+    generate,
+    findSurface,
+    findCeiling,
   };
 }

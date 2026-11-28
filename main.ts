@@ -1,14 +1,16 @@
-// Flipstone Quarry — submission hand-in script (Node 22+, no dependencies).
+// Flipstone Quarry — hand-in script (Node 22+, no dependencies).
 //
-// The deliverable is static: game/ holds index.html and the ES modules a desktop browser loads
-// offline, screenshots/ holds the renders. This script mirrors both next to the output directory
-// and then produces out/dossier.json with the kit's vendored make.fun library, which is the same
-// builder the gate re-runs against game/ and screenshots/.
+// The entry is static: game/ holds the page plus the ES modules it loads, screenshots/ holds the
+// three renders. This script stages both into the output directory and then writes out/dossier.json
+// with the kit's vendored make.fun library — the same builder the gate re-runs over game/ and
+// screenshots/, so a dossier that builds here builds there.
 //
-// Run it from anywhere; paths are anchored to this file, never to the process cwd:
-//   MAKEFUN_OUTPUT_DIR=out node main.ts      # locally
-//   node /bot/main.ts                        # in the grader (MAKEFUN_OUTPUT_DIR=/output)
-// To play the game yourself, `node serve.ts` and browse http://localhost:8080.
+// Paths are anchored to this file, never to the process cwd, because the grader runs
+//   node /bot/main.ts
+// from a foreign directory with MAKEFUN_BOT_DIR=/bot and MAKEFUN_OUTPUT_DIR=/output.
+//
+// Locally:  MAKEFUN_OUTPUT_DIR=out node main.ts
+// Play it:  node serve.ts   then open http://localhost:8080
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,16 +18,18 @@ import { fileURLToPath } from 'node:url';
 
 import { buildDossier } from './vendor/makefun-game.ts';
 
-/** Directory this script lives in: the repository root, regardless of where node was invoked. */
-const ROOT = dirname(fileURLToPath(import.meta.url));
+/** The repository root: wherever this script sits, no matter where node was started. */
+const REPO = dirname(fileURLToPath(import.meta.url));
 
-/** Where the entry is assembled; /output inside the grader's container. */
-const DEST = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+/** Where the entry is assembled. /output inside the grader's container. */
+const OUT = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+/** Fallback repo root if the grader ships only this file (MAKEFUN_BOT_DIR points at the repo). */
+const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? REPO;
 
 /**
- * The gate's own caps (gate.json), repeated here from the scorer's configuration so that a
- * dossier the gate would reject fails here with the same DossierError instead of later:
- * text bytes, up to four images of 256 KiB, 993 game entries under 48 MiB and 1000-byte paths.
+ * The gate's caps (gate.json), restated so a dossier the gate would refuse fails here first
+ * with the same DossierError instead of being uploaded.
  */
 const CAPS = {
   text_max_bytes: 163840,
@@ -35,26 +39,37 @@ const CAPS = {
   game_path_max_bytes: 1000,
 };
 
-/** Entries that travel with the entry: the playable page and the renders the dossier lists. */
-const PAYLOAD = ['game', 'screenshots'] as const;
+/** Payload directories, copied under their own names. */
+const PAYLOAD = ['game', 'screenshots'];
 
-/** Copy one payload directory into DEST, keeping its name; a missing optional one is skipped. */
-function install(name: string): void {
-  const source = join(ROOT, name);
-  if (!existsSync(source)) return;
-  cpSync(source, join(DEST, name), { recursive: true, force: true });
+/** First existing source for a payload directory: beside this script, then the bot dir. */
+function sourceOf(name: string): string | null {
+  for (const base of [REPO, BOT_DIR]) {
+    const candidate = join(base, name);
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
 }
 
-/** Assemble the entry directory and write its dossier; returns the dossier's size in bytes. */
-function handIn(): number {
-  mkdirSync(DEST, { recursive: true });
-  for (const name of PAYLOAD) install(name);
+function stage(): void {
+  mkdirSync(OUT, { recursive: true });
+  for (const name of PAYLOAD) {
+    const source = sourceOf(name);
+    if (!source) continue; // screenshots are optional for the dossier
+    cpSync(source, join(OUT, name), { recursive: true, force: true });
+  }
+}
 
-  // buildDossier walks DEST itself, so it hashes exactly what the gate will inspect, and returns
-  // canonical JSON bytes: deterministic for the same directory contents.
-  const dossier = buildDossier(DEST, CAPS);
-  writeFileSync(join(DEST, 'dossier.json'), dossier);
+/**
+ * Stage the payload, write the dossier, and report its size.
+ * buildDossier walks OUT itself, so it hashes exactly the bytes the gate will inspect and
+ * returns canonical JSON — byte-identical for identical contents.
+ */
+function handIn(): number {
+  stage();
+  const dossier = buildDossier(OUT, CAPS);
+  writeFileSync(join(OUT, 'dossier.json'), dossier);
   return dossier.byteLength;
 }
 
-console.log(`dossier.json written to ${DEST}: ${handIn()} bytes`);
+console.log(`dossier.json written to ${OUT}: ${handIn()} bytes`);
