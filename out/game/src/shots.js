@@ -1,94 +1,146 @@
-// The scenes behind ?shot=start|play|end. Each one resets the world from the seed and plays the
-// real rules forward with the real controls, so a seed always gives the same frame.
-//   start: the title screen over a generated world.
-//   play:  a dug chamber with blocks placed, a flip-gem taken, gravity flipped, the digger
-//          hanging from the underside of the top island with the bottom island in view.
-//   end:   the digger dropped off the world's edge into the void, with the lost card over it.
-import { GEM, STEP } from './config.js';
-import { MODE_LOST, MODE_PLAY, MODE_TITLE } from './game.js';
+// The three screenshot scenes, staged with the game's real rules: ?shot=start, ?shot=play,
+// ?shot=end. Each one begins from a fresh seed, then plays blocks and digs through the same
+// functions a mouse would call, so what the camera captures is a real state of the run.
+//   start: the title card over the quarry at dawn.
+//   play:  gravity up, the digger hanging from the hanging island, a hole mined overhead and
+//          two bricks already placed along the ceiling.
+//   end:   a flip over the open sky, and the run lost to the void.
+import { AIR, MODE, STONE, TILE, VIEW } from './config.js';
 
-const IDLE = { move: 0, jump: false, slot: -1, dig: false, place: false, mouse: { x: 0, y: 0 }, flipGravity: false };
+const DT = 1 / 60;
+const IDLE = {
+  move: 0,
+  jumpPressed: false,
+  jumpHeld: false,
+  digHeld: false,
+  digPressed: false,
+  placeHeld: false,
+  placePressed: false,
+  flip: 0,
+  slot: -1,
+  wheel: 0,
+  mouse: { x: VIEW.width / 2, y: VIEW.height / 2 },
+};
 
-function play(game, seconds, controls = {}) {
-  for (let t = 0; t < seconds; t += STEP) game.step(STEP, { ...IDLE, ...controls });
+function runSteps(game, seconds) {
+  const steps = Math.max(1, Math.round(seconds / DT));
+  for (let i = 0; i < steps; i += 1) game.step(DT, IDLE);
 }
 
-function digDown(game) {
+function stand(game, x, y) {
   const b = game.player.body;
-  const y = Math.floor(b.y + (game.run.gravity > 0 ? 1.75 : -0.1));
-  game.digAt(Math.floor(b.x), y);
-  game.digAt(Math.floor(b.x + 0.74), y);
-  play(game, 0.32);
+  b.x = x;
+  b.y = y;
+  b.vx = 0;
+  b.vy = 0;
+  b.onGround = true;
 }
 
-function walkTo(game, targetX, seconds = 4) {
-  for (let t = 0; t < seconds; t += STEP) {
-    const dx = targetX - (game.player.body.x + 0.37);
-    if (Math.abs(dx) < 0.45) break;
-    game.step(STEP, { ...IDLE, move: dx > 0 ? 1 : -1, jump: Math.abs(dx) < 6 });
-  }
+function frameCamera(game, x, y) {
+  const maxX = Math.max(0, game.world.width * TILE - VIEW.width);
+  const maxY = Math.max(0, game.world.height * TILE - VIEW.height);
+  game.camera.x = Math.max(0, Math.min(maxX, x));
+  game.camera.y = Math.max(0, Math.min(maxY, y));
 }
 
-function belowGem(game) {
-  const body = game.player.body;
-  const buried = game.world.state.gems
-    .filter(([x, y]) => y > body.y + 2 && game.world.get(x, y) === GEM)
-    .sort((p, q) => Math.abs(p[0] - body.x) - Math.abs(q[0] - body.x));
-  return buried[0] ?? null;
+// Dig a gem out of the rock by standing in a two-cell pocket beside it.
+function takeGem(game, gx, gy) {
+  for (let dy = 0; dy <= 1; dy += 1) game.world.set(gx - 1, gy + dy, AIR);
+  game.world.set(gx - 1, gy - 1, AIR);
+  stand(game, gx - 0.86, gy + 0.08);
+  return game.digAt(gx, gy);
 }
 
 export function stageShot(name, game) {
   game.reset();
-  if (name !== 'play' && name !== 'end') {
-    game.run.mode = MODE_TITLE;
-    play(game, 0.6);
-    return 0;
+
+  if (name === 'start') {
+    game.run.mode = MODE.TITLE;
+    game.run.time = 6.4;
+    frameCamera(game, game.camera.x, Math.min(game.camera.y + 30, 600));
+    return { mouse: { x: VIEW.width * 0.64, y: VIEW.height * 0.42 } };
   }
 
-  game.run.mode = MODE_PLAY;
-  play(game, 0.6);
+  game.begin();
+
+  // Two floor gems first: the HUD should read like a run in progress.
+  const floorGems = game.world.state.gems.filter(([, y]) => y > 24).slice(0, 2);
+  for (const [gx, gy] of floorGems) takeGem(game, gx, gy);
 
   if (name === 'end') {
-    const spot = belowGem(game);
-    if (spot) {
-      walkTo(game, spot[0], 6);
-      for (let i = 0; i < 60 && game.player.body.y + 1.7 < spot[1]; i += 1) digDown(game);
-      play(game, 0.25);
-      if (game.world.get(spot[0], spot[1]) === GEM) game.digAt(spot[0], spot[1]);
-    }
-    game.run.air = 0.3;
-    play(game, 0.4);
-    game.run.time = 112;
-    return 0;
+    game.run.score += 180;
+    game.run.hearts = 1;
+    game.player.spawn(3, 1);
+    runSteps(game, 0.35);
+    game.flip();
+    runSteps(game, 2.1);
+    if (game.run.mode !== MODE.LOST) game.damage('The void took you');
+    // Clear the damage flash and shake so the card reads instead of a red wash.
+    game.camera.flash = 0;
+    game.camera.shake = 0;
+    game.run.time = 148;
+    frameCamera(game, 3 * TILE + 240, 216);
+    return { mouse: { x: VIEW.width * 0.7, y: VIEW.height * 0.3 } };
   }
 
-  const spot = belowGem(game);
-  if (spot) {
-    const [gx, gy] = spot;
-    walkTo(game, gx, 6);
-    for (let i = 0; i < 40 && Math.floor(game.player.body.y + 1.7) < gy; i += 1) digDown(game);
-    play(game, 0.3);
-    if (game.world.get(gx, gy) === GEM) game.digAt(gx, gy);
-    walkTo(game, gx + 2, 2);
-  }
-  const b = game.player.body;
-  const dir = b.facing > 0 ? 1 : -1;
-  for (let dx = 1; dx <= 2; dx += 1) {
-    game.digAt(Math.floor(b.x + 0.37) + dir * dx, Math.floor(b.y));
-    game.digAt(Math.floor(b.x + 0.37) + dir * dx, Math.floor(b.y + 1));
-  }
-  game.run.slot = 0;
-  game.placeAt(Math.floor(b.x + 0.37) + dir * 2, Math.floor(b.y + 1));
+  // play: choose a flip-gem in the hanging island, flip, and hang beneath the ceiling over it.
+  const player = game.player;
+  const reach = (gx, gy) => {
+    const under = game.world.findCeiling(gx - 1) ?? 18;
+    return Math.hypot(1, under + 1.85 - (gy + 0.5));
+  };
+  const hangingGems = game.world.state.gems.filter(([, y]) => y < 20);
+  const cost = ([gx, gy]) => reach(gx, gy) + Math.abs(gx - game.world.spawn.x) * 0.03;
+  const pickup = hangingGems
+    .filter(([gx, gy]) => reach(gx, gy) < 6.2)
+    .sort((a, b) => cost(a) - cost(b))[0]
+    ?? hangingGems.sort((a, b) => cost(a) - cost(b))[0]
+    ?? [game.world.spawn.x, 13];
+  const gx = pickup[0];
+  const ceiling = game.world.findCeiling(gx);
+
+  game.flip();
+  player.spawn(gx - 1, -1);
+  runSteps(game, 0.3);
+
+  // Two bricks first: a shelf along the ceiling, at the digger's head height.
   game.run.slot = 2;
-  game.placeAt(Math.floor(b.x + 0.37) + dir * 2, Math.floor(b.y));
+  game.placeAt(gx, ceiling + 1);
+  game.placeAt(gx + 1, ceiling + 1);
 
-  game.flipGravity();
-  for (let t = 0; t < 3; t += STEP) {
-    game.step(STEP, IDLE);
-    if (game.player.body.onGround) break;
+  // Mine a shaft up into the hanging island, straight at the gem.
+  for (let depth = 0; depth < 5; depth += 1) {
+    game.digAt(gx, ceiling - depth);
+    game.digAt(gx + 1, ceiling - depth);
   }
-  play(game, 0.4);
-  game.run.time = 58;
-  game.run.message = `Flip-gem ${game.run.gems} of 6`;
-  return 0;
+
+  // Leave a readable aiming bracket on the rock beside the shaft.
+  let aim = { x: gx + 2, y: ceiling + 1 };
+  for (let dx = 1; dx <= 5; dx += 1) {
+    for (let dy = -3; dy <= 1; dy += 1) {
+      if (game.world.get(gx + dx, ceiling + dy) === STONE) {
+        aim = { x: gx + dx, y: ceiling + dy };
+        dx = 9;
+        break;
+      }
+    }
+  }
+
+  game.run.time = 103;
+  game.run.score += 265;
+  game.run.charges = 3;
+  game.run.chargeClock = 0;
+  game.run.message = 'Gravity up — mine the island from below';
+  game.run.messageTime = 2.4;
+
+  // Frame the whole chasm: hanging island above, floor island below.
+  const px = (player.body.x + 0.36) * TILE;
+  frameCamera(game, px - VIEW.width / 2, 288);
+
+  return {
+    mouse: {
+      x: (aim.x + 0.5) * TILE - game.camera.x,
+      y: (aim.y + 0.5) * TILE - game.camera.y,
+    },
+  };
 }

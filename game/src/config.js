@@ -38,6 +38,7 @@ export const BLOCKS = [
 // The run: seven gems, four buried in the floor island, three in the hanging one.
 export const GEMS = 7;
 export const GEMS_BELOW = 4;
+export const GEMS_ABOVE = GEMS - GEMS_BELOW;
 export const HEARTS = 3;
 
 // What the hotbar holds. Crystal is both treasure and a build material.

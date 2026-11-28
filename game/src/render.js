@@ -2,7 +2,7 @@
 // the HUD, and the title / pause / won / lost cards. The palette changes with gravity, the
 // block bevels turn over with it, and the little digger stands on its head when you flip.
 import {
-  AIR, BLOCKS, BEDROCK, CRYSTAL, FLIP, FLIPSTONE, FLIP_BTN, FONT, GEM, GEMS, GRASS,
+  AIR, BLOCKS, BEDROCK, CRYSTAL, DIRT, FLIP, FLIPSTONE, FLIP_BTN, FONT, GEM, GEMS, GRASS,
   GRAVEL, HEARTS, HINT, HOTBAR, LAVA, MODE, PLAYER, SAND, STONE, TILE, VIEW,
 } from './config.js';
 import { hash2 } from './random.js';
@@ -12,7 +12,7 @@ const MAP_H = Math.round((MAP_W * 44) / 112);
 
 const SKY = {
   down: ['#4fa8dd', '#93d0ef', '#ffe4bb'],
-  up: ['#0a0a20', '#2b1b48', '#7c3f6b'],
+  up: ['#06061a', '#1b1036', '#3b1f4a'],
 };
 
 function formatTime(seconds) {
@@ -25,6 +25,8 @@ export function createRenderer(canvas) {
   canvas.height = VIEW.height;
   const g = canvas.getContext('2d', { alpha: false });
   const cam = { x: 0, y: 0 };
+  // Set at the top of every draw(); the drawing helpers read the frame's game from here.
+  let game = null;
 
   // ------------------------------------------------------------------ small helpers
 
@@ -398,6 +400,10 @@ export function createRenderer(canvas) {
         const sy = Math.round(y * TILE - cam.y);
         if (sx < -TILE || sy < -TILE || sx > VIEW.width || sy > VIEW.height) continue;
         drawCell(game, id, x, y, sx, sy);
+        // A hairline grid keeps the voxels readable when the palette goes dim.
+        g.strokeStyle = 'rgba(8,10,18,0.16)';
+        g.lineWidth = 1;
+        g.strokeRect(sx + 0.5, sy + 0.5, TILE - 1, TILE - 1);
       }
     }
   }
@@ -575,7 +581,11 @@ export function createRenderer(canvas) {
     const up = run.gravity < 0;
 
     // Top-left: hearts, gem tally, score and clock.
-    panel(16, 14, 342, 98, 0.6, 14);
+    panel(16, 14, 342, 98, 0.84, 14);
+    g.strokeStyle = 'rgba(255,255,255,0.12)';
+    g.lineWidth = 1;
+    rounded(16, 14, 342, 98, 14);
+    g.stroke();
     for (let i = 0; i < HEARTS; i += 1) heart(38 + i * 28, 44, 11, i < run.hearts);
     gemIcon(152, 44, 11);
     g.fillStyle = '#fff6da';
@@ -588,9 +598,14 @@ export function createRenderer(canvas) {
     g.fillStyle = 'rgba(255,255,255,0.82)';
     g.font = `800 15px ${FONT}`;
     g.fillText(`SCORE ${run.score}`, 30, 84);
-    g.fillStyle = 'rgba(255,255,255,0.55)';
+    g.fillStyle = 'rgba(0,0,0,0.32)';
+    rounded(252, 68, 94, 24, 12);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.72)';
     g.font = `700 14px ${FONT}`;
-    g.fillText(formatTime(run.time), 262, 84);
+    g.textAlign = 'center';
+    g.fillText(formatTime(run.time), 299, 85);
+    g.textAlign = 'left';
 
     // Top-right: the gravity readout doubles as the flip button.
     const btn = FLIP_BTN;
@@ -754,17 +769,6 @@ export function createRenderer(canvas) {
       g.textAlign = 'left';
     }
 
-    const cell = game.cellAt(mouse.x, mouse.y);
-    if (game.player.reaches(cell.x, cell.y)) {
-      const id = game.world.get(cell.x, cell.y);
-      if (id !== AIR) {
-        g.textAlign = 'center';
-        g.fillStyle = 'rgba(255,255,255,0.7)';
-        g.font = `700 11px ${FONT}`;
-        g.fillText(BLOCKS[id].name.toUpperCase(), VIEW.width / 2, VIEW.height - 92);
-        g.textAlign = 'left';
-      }
-    }
   }
 
   // ------------------------------------------------------------------ cards
@@ -830,18 +834,23 @@ export function createRenderer(canvas) {
       ['RMB', '', 'build'],
       ['1-4', '', 'pick block'],
     ];
+    g.font = `800 14px ${FONT}`; // the keycap font, so the caps fit their labels
     let cx = VIEW.width / 2 - 352;
     controls.forEach(([key, key2, label]) => {
-      keycap(cx, 376, key, key.length > 3 ? 38 : 30, 24, '#cfe6ff');
-      let textX = cx + (key.length > 3 ? 44 : 36);
+      const kw = Math.max(30, Math.round(g.measureText(key).width) + 18);
+      keycap(cx, 376, key, kw, 24, '#cfe6ff');
+      let textX = cx + kw + 8;
       if (key2) {
-        keycap(cx + 32, 376, key2, key2.length > 1 ? 50 : 30, 24, '#cfe6ff');
-        textX = cx + 32 + (key2.length > 1 ? 56 : 36);
+        const kw2 = Math.max(32, Math.round(g.measureText(key2).width) + 18);
+        keycap(textX - 2, 376, key2, kw2, 24, '#cfe6ff');
+        textX += kw2 + 6;
       }
       g.fillStyle = 'rgba(255,255,255,0.72)';
       g.font = `600 13px ${FONT}`;
-      g.fillText(label, textX, 393);
-      cx = textX + g.measureText(label).width + 22;
+      g.textAlign = 'left';
+      g.fillText(label, textX + 4, 393);
+      cx = textX + 4 + g.measureText(label).width + 20;
+      g.font = `800 14px ${FONT}`;
     });
 
     g.fillStyle = 'rgba(255,170,150,0.92)';
@@ -959,7 +968,8 @@ export function createRenderer(canvas) {
 
   // ------------------------------------------------------------------ frame
 
-  function draw(game, mouse, best) {
+  function draw(scene, mouse, best) {
+    game = scene;
     const t = game.run.time;
     const shake = game.camera.shake;
     cam.x = game.camera.x + (shake > 0 ? Math.sin(t * 93 + 1.3) * shake * 0.55 : 0);

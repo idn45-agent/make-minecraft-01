@@ -75,22 +75,38 @@ export function stageShot(name, game) {
     game.flip();
     runSteps(game, 2.1);
     if (game.run.mode !== MODE.LOST) game.damage('The void took you');
+    // Clear the damage flash and shake so the card reads instead of a red wash.
+    game.camera.flash = 0;
+    game.camera.shake = 0;
     game.run.time = 148;
     frameCamera(game, 3 * TILE + 240, 216);
     return { mouse: { x: VIEW.width * 0.7, y: VIEW.height * 0.3 } };
   }
 
   // play: choose a flip-gem in the hanging island, flip, and hang beneath the ceiling over it.
-  const hangingGems = game.world.state.gems
-    .filter(([, y]) => y < 20)
-    .sort((a, b) => Math.abs(a[0] - game.world.spawn.x) - Math.abs(b[0] - game.world.spawn.x));
-  const target = hangingGems[0] ?? [game.world.spawn.x, 13];
-  const gx = target[0];
+  const player = game.player;
+  const reach = (gx, gy) => {
+    const under = game.world.findCeiling(gx - 1) ?? 18;
+    return Math.hypot(1, under + 1.85 - (gy + 0.5));
+  };
+  const hangingGems = game.world.state.gems.filter(([, y]) => y < 20);
+  const cost = ([gx, gy]) => reach(gx, gy) + Math.abs(gx - game.world.spawn.x) * 0.03;
+  const pickup = hangingGems
+    .filter(([gx, gy]) => reach(gx, gy) < 6.2)
+    .sort((a, b) => cost(a) - cost(b))[0]
+    ?? hangingGems.sort((a, b) => cost(a) - cost(b))[0]
+    ?? [game.world.spawn.x, 13];
+  const gx = pickup[0];
   const ceiling = game.world.findCeiling(gx);
 
   game.flip();
-  game.player.spawn(gx - 1, -1);
+  player.spawn(gx - 1, -1);
   runSteps(game, 0.3);
+
+  // Two bricks first: a shelf along the ceiling, at the digger's head height.
+  game.run.slot = 2;
+  game.placeAt(gx, ceiling + 1);
+  game.placeAt(gx + 1, ceiling + 1);
 
   // Mine a shaft up into the hanging island, straight at the gem.
   for (let depth = 0; depth < 5; depth += 1) {
@@ -98,14 +114,9 @@ export function stageShot(name, game) {
     game.digAt(gx + 1, ceiling - depth);
   }
 
-  // Extend the ceiling with two placed bricks: building is how you make a floor overhead.
-  game.run.slot = 2;
-  game.placeAt(gx - 2, ceiling + 1);
-  game.placeAt(gx - 3, ceiling + 1);
-
   // Leave a readable aiming bracket on the rock beside the shaft.
   let aim = { x: gx + 2, y: ceiling + 1 };
-  for (let dx = 1; dx <= 4; dx += 1) {
+  for (let dx = 1; dx <= 5; dx += 1) {
     for (let dy = -3; dy <= 1; dy += 1) {
       if (game.world.get(gx + dx, ceiling + dy) === STONE) {
         aim = { x: gx + dx, y: ceiling + dy };
@@ -123,7 +134,7 @@ export function stageShot(name, game) {
   game.run.messageTime = 2.4;
 
   // Frame the whole chasm: hanging island above, floor island below.
-  const px = (game.player.body.x + 0.36) * TILE;
+  const px = (player.body.x + 0.36) * TILE;
   frameCamera(game, px - VIEW.width / 2, 288);
 
   return {
