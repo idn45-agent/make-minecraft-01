@@ -82,6 +82,7 @@ export function stageShot(name, game) {
     game.camera.flash = 0;
     game.camera.shake = 0;
     game.run.time = 148;
+    game.fx.texts.length = 0; // score pop-ups from the setup would clutter the card
     lookAt(game, 3 * TILE + 240, 216);
     return { mouse: { x: VIEW.width * 0.7, y: VIEW.height * 0.3 } };
   }
@@ -135,6 +136,7 @@ export function stageShot(name, game) {
   game.run.banner = 1.1;
   game.camera.flash = 0;
   game.camera.shake = 0;
+  game.fx.texts.length = 0; // keep the frame's labels to the ones the scene means to show
 
   // Frame the whole chasm: hanging island above, ground island below.
   const px = (player.body.x + 0.36) * TILE;

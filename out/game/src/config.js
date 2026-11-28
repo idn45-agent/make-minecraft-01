@@ -1,14 +1,23 @@
-// Flipstone Quarry — every number the game is tuned by, in one place.
-// Length is in tiles, time in seconds, and gravity is a sign: +1 pulls down, -1 pulls up.
+// Flipstone Quarry — tune sheet.
+// Everything the run is balanced on lives here: tile metrics, the block ledger,
+// the quarry size, the digger's physics and the flip economy.
 
-export const STEP = 1 / 60;
-export const VIEW = { width: 1280, height: 720 };
+export const VIEW = Object.freeze({ width: 1280, height: 720 });
 export const TILE = 30;
-export const WORLD = { width: 112, height: 44 };
+export const STEP = 1 / 60;
+export const WORLD = Object.freeze({ width: 112, height: 44 });
 
-export const MODE = Object.freeze({ TITLE: 'title', PLAY: 'play', PAUSED: 'paused', WON: 'won', LOST: 'lost' });
+export const MODE = Object.freeze({
+  TITLE: 'title',
+  PLAY: 'play',
+  PAUSED: 'paused',
+  WON: 'won',
+  LOST: 'lost',
+});
 
-// Block ids. Air is 0 so a cleared cell reads as empty in the typed grid.
+// ---- block ledger -----------------------------------------------------------
+// Row order defines the id, so the first row must stay empty air.
+
 export const AIR = 0;
 export const GRASS = 1;
 export const DIRT = 2;
@@ -21,41 +30,59 @@ export const GEM = 8;
 export const LAVA = 9;
 export const BEDROCK = 10;
 
-export const BLOCKS = [
-  { name: 'Air', color: '', edge: '', solid: false, loose: false, score: 0, crumb: '#ffffff' },
-  { name: 'Turf', color: '#8a5a37', edge: '#4f9f45', solid: true, loose: false, score: 1, crumb: '#5ea64c', turf: true },
-  { name: 'Dirt', color: '#8a5a37', edge: '#a9754d', solid: true, loose: false, score: 1, crumb: '#8a5a37' },
-  { name: 'Quarry stone', color: '#6d7482', edge: '#8d95a4', solid: true, loose: false, score: 2, crumb: '#7c8493' },
-  { name: 'Sand', color: '#d6bd75', edge: '#f0dda2', solid: true, loose: true, score: 3, crumb: '#e3cc8a' },
-  { name: 'Gravel', color: '#8b8781', edge: '#aaa59d', solid: true, loose: true, score: 3, crumb: '#9c978f' },
-  { name: 'Crystal', color: '#8f4fe0', edge: '#d6aaff', solid: true, loose: false, score: 30, crumb: '#c58bff' },
-  { name: 'Flipstone', color: '#23b8b2', edge: '#8ffcf1', solid: true, loose: false, score: 45, crumb: '#66f0e4' },
-  { name: 'Flip-gem', color: '#f5b93f', edge: '#fff2ad', solid: true, loose: false, score: 150, crumb: '#ffe27a' },
-  { name: 'Lava', color: '#e2571f', edge: '#ffb347', solid: false, loose: false, score: 0, crumb: '#ff8a3d' },
-  { name: 'Bedrock', color: '#2b2e3a', edge: '#4a5064', solid: true, loose: false, score: 0, crumb: '#3a3f4f' },
-];
+/** Build a block row: label, fill, rim, whether it blocks the digger, whether it falls, points. */
+const row = (name, color, edge, solid, loose, score, crumb, extra = {}) =>
+  ({ name, color, edge, solid, loose, score, crumb, ...extra });
 
-// The run: seven gems, four buried in the floor island, three in the hanging one.
-export const GEMS = 7;
+export const BLOCKS = Object.freeze([
+  row('Air', '', '', false, false, 0, '#ffffff'),
+  row('Turf', '#8a5a37', '#4f9f45', true, false, 1, '#5ea64c', { turf: true }),
+  row('Dirt', '#8a5a37', '#a9754d', true, false, 1, '#8a5a37'),
+  row('Quarry stone', '#6d7482', '#8d95a4', true, false, 2, '#7c8493'),
+  row('Sand', '#d6bd75', '#f0dda2', true, true, 3, '#e3cc8a'),
+  row('Gravel', '#8b8781', '#aaa59d', true, true, 3, '#9c978f'),
+  row('Crystal', '#8f4fe0', '#d6aaff', true, false, 30, '#c58bff'),
+  row('Flipstone', '#23b8b2', '#8ffcf1', true, false, 45, '#66f0e4'),
+  row('Flip-gem', '#f5b93f', '#fff2ad', true, false, 150, '#ffe27a'),
+  row('Lava', '#e2571f', '#ffb347', false, false, 0, '#ff8a3d'),
+  row('Bedrock', '#2b2e3a', '#4a5064', true, false, 0, '#3a3f4f'),
+]);
+
+// ---- the objective ----------------------------------------------------------
+
 export const GEMS_BELOW = 4;
+export const GEMS = 7;
 export const GEMS_ABOVE = GEMS - GEMS_BELOW;
 export const HEARTS = 3;
 
-// What the hotbar holds. Crystal is both treasure and a build material.
-export const HOTBAR = [DIRT, SAND, STONE, CRYSTAL];
-export const START_CARRIED = { [DIRT]: 14, [SAND]: 6, [STONE]: 6, [CRYSTAL]: 0 };
+// ---- inventory --------------------------------------------------------------
 
-// The digger. Speed is tiles a second; jump is tiles a second of launch.
-export const PLAYER = {
-  width: 0.72, height: 1.66,
-  speed: 7.6, jump: 13.4, gravity: 42, maxFall: 38,
-  reach: 6.4, coyote: 0.09, buffer: 0.12,
-};
+export const HOTBAR = Object.freeze([DIRT, SAND, STONE, CRYSTAL]);
+export const START_CARRIED = Object.freeze({ [DIRT]: 14, [SAND]: 6, [STONE]: 6, [CRYSTAL]: 0 });
 
-// Flipping is a resource: three charges, one back every few seconds, and flipstone gives one at once.
-export const FLIP = { max: 3, recharge: 3.4, cooldown: 0.25, boost: 3 };
+// ---- the digger -------------------------------------------------------------
+
+export const PLAYER = Object.freeze({
+  width: 0.72,
+  height: 1.66,
+  speed: 7.6,
+  jump: 13.4,
+  gravity: 42,
+  maxFall: 38,
+  reach: 6.4,
+  coyote: 0.09,
+  buffer: 0.12,
+  runAccel: 96,
+  airAccel: 58,
+});
+
+// ---- the flip economy -------------------------------------------------------
+
+export const FLIP = Object.freeze({ max: 3, recharge: 3.4, cooldown: 0.25, boost: 3 });
+
+// ---- chrome -----------------------------------------------------------------
 
 export const BEST_KEY = 'flipstone-quarry:best:v1';
 export const HINT = 'Press G to flip gravity';
-export const FLIP_BTN = { x: VIEW.width - 238, y: 14, w: 224, h: 78 };
+export const FLIP_BTN = Object.freeze({ x: VIEW.width - 238, y: 14, w: 224, h: 78 });
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';

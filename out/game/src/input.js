@@ -1,25 +1,36 @@
-// Keyboard and pointer, read once a frame. Held state lives here; one-shot presses
-// (jump, flip, hotbar, menu) are handed out by read() and then cleared.
+// Everything the player does with hands: keyboard and pointer, sampled once per frame.
+// Held keys are tracked continuously; one-shot presses (jump, flip, hotbar, menus, mouse
+// buttons) are latched and handed over by read(), which then clears them.
+
 import { FLIP_BTN, HOTBAR, VIEW } from './config.js';
 
+const MOVE_LEFT = ['KeyA', 'ArrowLeft'];
+const MOVE_RIGHT = ['KeyD', 'ArrowRight'];
+const JUMP_KEYS = ['Space', 'KeyW', 'ArrowUp'];
+const SWALLOW = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab'];
+const SLOT_KEY = /^Digit[1-4]$/;
+
 export function createInput(canvas) {
-  const held = new Set();
+  const down = new Set();
   const mouse = { x: VIEW.width * 0.6, y: VIEW.height * 0.45 };
-  let jumpPressed = false;
-  let digPressed = false;
-  let placePressed = false;
+
+  const pending = {
+    jump: false,
+    dig: false,
+    place: false,
+    flip: 0,
+    confirm: 0,
+    pause: 0,
+    restart: 0,
+    slot: -1,
+    wheel: 0,
+  };
   let digHeld = false;
   let placeHeld = false;
-  let confirm = 0;
-  let pause = 0;
-  let restart = 0;
-  let flip = 0;
-  let slot = -1;
-  let wheel = 0;
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-  // Canvas CSS uses object-fit: contain, so undo the letterboxing before aiming.
+  // The canvas is letterboxed by object-fit: contain, so undo that before aiming at a cell.
   function toGame(event) {
     const box = canvas.getBoundingClientRect();
     const scale = Math.min(box.width / VIEW.width, box.height / VIEW.height) || 1;
@@ -28,34 +39,37 @@ export function createInput(canvas) {
     return { x: (event.clientX - left) / scale, y: (event.clientY - top) / scale };
   }
 
-  function inFlipButton(point) {
+  function overFlipButton(point) {
     return point.x >= FLIP_BTN.x && point.x <= FLIP_BTN.x + FLIP_BTN.w
       && point.y >= FLIP_BTN.y && point.y <= FLIP_BTN.y + FLIP_BTN.h;
   }
 
   window.addEventListener('keydown', (event) => {
     const code = event.code;
-    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab'].includes(code)) event.preventDefault();
+    if (SWALLOW.includes(code)) event.preventDefault();
     if (event.repeat) {
-      held.add(code);
+      down.add(code);
       return;
     }
+    down.add(code);
+
     if (code === 'Space' || code === 'Enter') {
-      jumpPressed = true;
-      confirm |= 1;
+      pending.jump = true;
+      pending.confirm |= 1;
     }
-    if (code === 'KeyW' || code === 'ArrowUp') jumpPressed = true;
-    if (code === 'KeyG' || code === 'KeyF') flip += 1;
-    if (code === 'KeyP' || code === 'Escape') pause += 1;
-    if (code === 'KeyR') restart += 1;
-    if (/^Digit[1-4]$/.test(code)) slot = Number(code.slice(5)) - 1;
-    if (code === 'KeyE' || code === 'KeyQ') wheel += code === 'KeyE' ? 1 : -1;
-    held.add(code);
+    if (JUMP_KEYS.includes(code)) pending.jump = true;
+    if (code === 'KeyG' || code === 'KeyF') pending.flip += 1;
+    if (code === 'KeyP' || code === 'Escape') pending.pause += 1;
+    if (code === 'KeyR') pending.restart += 1;
+    if (SLOT_KEY.test(code)) pending.slot = Number(code.slice(5)) - 1;
+    if (code === 'KeyE') pending.wheel += 1;
+    if (code === 'KeyQ') pending.wheel -= 1;
   });
 
-  window.addEventListener('keyup', (event) => held.delete(event.code));
+  window.addEventListener('keyup', (event) => down.delete(event.code));
+
   window.addEventListener('blur', () => {
-    held.clear();
+    down.clear();
     digHeld = false;
     placeHeld = false;
   });
@@ -71,16 +85,16 @@ export function createInput(canvas) {
     const point = toGame(event);
     mouse.x = point.x;
     mouse.y = point.y;
-    confirm |= 1;
-    if (inFlipButton(point)) {
-      flip += 1;
+    pending.confirm |= 1;
+    if (overFlipButton(point)) {
+      pending.flip += 1;
       return;
     }
     if (event.button === 0) {
-      digPressed = true;
+      pending.dig = true;
       digHeld = true;
     } else if (event.button === 2) {
-      placePressed = true;
+      pending.place = true;
       placeHeld = true;
     }
   });
@@ -89,6 +103,7 @@ export function createInput(canvas) {
     if (event.button === 0) digHeld = false;
     if (event.button === 2) placeHeld = false;
   });
+
   canvas.addEventListener('pointerleave', () => {
     digHeld = false;
     placeHeld = false;
@@ -96,41 +111,39 @@ export function createInput(canvas) {
 
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
-    wheel += event.deltaY > 0 ? 1 : -1;
+    pending.wheel += event.deltaY > 0 ? 1 : -1;
   }, { passive: false });
+
+  const anyHeld = (codes) => codes.some((code) => down.has(code));
 
   return {
     mouse,
     read() {
-      const move = (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0)
-        - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
       const snapshot = {
-        move,
-        jumpHeld: held.has('Space') || held.has('KeyW') || held.has('ArrowUp'),
-        jumpPressed,
+        move: (anyHeld(MOVE_RIGHT) ? 1 : 0) - (anyHeld(MOVE_LEFT) ? 1 : 0),
+        jumpHeld: anyHeld(JUMP_KEYS),
+        jumpPressed: pending.jump,
+        digPressed: pending.dig,
         digHeld,
-        digPressed,
+        placePressed: pending.place,
         placeHeld,
-        placePressed,
-        flip,
-        confirm,
-        pause,
-        restart,
-        slot,
-        wheel,
+        flip: pending.flip,
+        confirm: pending.confirm,
+        pause: pending.pause,
+        restart: pending.restart,
+        slot: pending.slot < HOTBAR.length ? pending.slot : -1,
+        wheel: pending.wheel,
         mouse: { x: mouse.x, y: mouse.y },
       };
-      // Only the first hotbar key counts this frame; the rest are dropped like the presses.
-      if (slot >= HOTBAR.length) slot = -1;
-      jumpPressed = false;
-      digPressed = false;
-      placePressed = false;
-      confirm = 0;
-      pause = 0;
-      restart = 0;
-      flip = 0;
-      slot = -1;
-      wheel = 0;
+      pending.jump = false;
+      pending.dig = false;
+      pending.place = false;
+      pending.flip = 0;
+      pending.confirm = 0;
+      pending.pause = 0;
+      pending.restart = 0;
+      pending.slot = -1;
+      pending.wheel = 0;
       return snapshot;
     },
   };
