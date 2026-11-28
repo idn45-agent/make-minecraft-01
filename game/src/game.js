@@ -16,9 +16,8 @@ export function createGame(random) {
   const player = createPlayer(world);
   const run = {
     mode: MODE_TITLE, time: 0, gems: 0, slot: 0,
-    carried: { [DIRT]: 10, [SAND]: 6, [STONE]: 4, [CRYSTAL]: 0 },
-    dug: 0, placed: 0, message: '', score: 0, air: 100,
-    gravity: 1, // +1 down, -1 up
+    carried: { [DIRT]: 10, [SAND]: 6, [STONE]: 4, [CRYSTAL]: 0 }, dug: 0, placed: 0, message: '', score: 0, air: 100,
+    gravity: 1,
   };
   const camera = { x: 0, y: 0 };
 
@@ -31,7 +30,6 @@ export function createGame(random) {
     follow(1);
   }
 
-  /** A column of the bottom island near the middle, so the digger starts on solid ground. */
   function spawnColumn() {
     const middle = Math.floor(world.width / 2);
     for (let d = 0; d < world.width / 2; d += 1) {
@@ -100,7 +98,6 @@ export function createGame(random) {
       run.mode = MODE_LOST; run.message = 'Burned in lava';
     }
     const b = player.body;
-    // The void: off the side of the world, or out past its roof or floor, with nothing to land on.
     if (b.y + PLAYER.height > world.height + 1 || b.y < -1.5) {
       run.mode = MODE_LOST;
       run.message = run.gravity > 0 ? 'Fell into the void' : 'Slipped up into the void';

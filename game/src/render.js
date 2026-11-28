@@ -1,7 +1,7 @@
 // Drawing: sky, the visible blocks with textured faces and depth shading, the digger (drawn the way
 // gravity points), the aimed cell, a minimap of both islands, the HUD (gems, score, air, gravity
 // state, hotbar, flip button) and the title, pause, win and lost cards over the world.
-import { AIR, BLOCKS, CRYSTAL, DIRT, GEM, GEMS, GRASS, HOTBAR, LAVA, PLAYER, SAND, STONE, TILE, VIEW, GRAVITY_BTN } from './config.js';
+import { AIR, BLOCKS, CRYSTAL, DIRT, GEM, GEMS, GRASS, HOTBAR, LAVA, PLAYER, SAND, STONE, TILE, VIEW, GRAVITY_BTN, TWIST_HINT } from './config.js';
 import { MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -12,14 +12,12 @@ export function formatTime(seconds) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** A stable 0..1 wobble for a cell, so blocks look cut rather than printed. */
 function cellNoise(x, y) {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** A second, independent hash for per-cell texture speckles. */
 function cellHash(x, y, salt) {
   let h = Math.imul(x + salt, 2246822519) ^ Math.imul(y, 3266489917);
   h = Math.imul(h ^ (h >>> 16), 2246822507);
@@ -55,7 +53,6 @@ export function createRenderer(canvas) {
     }
     g.fillStyle = sky;
     g.fillRect(0, 0, VIEW.width, VIEW.height);
-    // Sun / moon glow.
     if (game.run.gravity > 0) {
       const sg = g.createRadialGradient(VIEW.width * 0.78, VIEW.height * 0.18, 4, VIEW.width * 0.78, VIEW.height * 0.18, 120);
       sg.addColorStop(0, 'rgba(255,240,180,0.35)');
@@ -86,10 +83,8 @@ export function createRenderer(canvas) {
         const sy = Math.round(y * TILE - camera.y);
         const n = cellNoise(x, y);
         const block = BLOCKS[id];
-        // Base face.
         g.fillStyle = block.color;
         g.fillRect(sx, sy, TILE, TILE);
-        // Texture speckles per block type.
         if (id === STONE || id === DIRT || id === SAND || id === GRASS) {
           g.save();
           g.globalAlpha = 0.18;
@@ -101,7 +96,6 @@ export function createRenderer(canvas) {
           }
           g.restore();
         }
-        // Depth shading: top/left lit, bottom/right dark (flips with gravity).
         const down = game.run.gravity > 0;
         g.fillStyle = down ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.18)';
         g.fillRect(sx, down ? sy : sy + TILE - 3, TILE, 3);
@@ -111,14 +105,12 @@ export function createRenderer(canvas) {
         g.fillRect(sx, sy, 3, TILE);
         g.fillStyle = 'rgba(0,0,0,0.12)';
         g.fillRect(sx + TILE - 3, sy, 3, TILE);
-        // Edge stroke.
         g.strokeStyle = 'rgba(0,0,0,0.22)';
         g.lineWidth = 1;
         g.strokeRect(sx + 0.5, sy + 0.5, TILE - 1, TILE - 1);
 
         if (id === GEM) {
           const pulse = 0.55 + 0.35 * Math.sin(game.run.time * 4 + n * 6);
-          // glow
           const glow = g.createRadialGradient(sx + TILE / 2, sy + TILE / 2, 2, sx + TILE / 2, sy + TILE / 2, 18);
           glow.addColorStop(0, `rgba(67,224,209,${0.45 * pulse})`);
           glow.addColorStop(1, 'rgba(67,224,209,0)');
@@ -154,27 +146,21 @@ export function createRenderer(canvas) {
     const py = b.y * TILE - game.camera.y;
     const w = PLAYER.width * TILE;
     const h = PLAYER.height * TILE;
-    // shadow
     g.fillStyle = 'rgba(0,0,0,0.28)';
     g.fillRect(px + 4, py + 5, w, h);
-    // body
     const bodyGrad = g.createLinearGradient(px, py, px, py + h);
     bodyGrad.addColorStop(0, '#f7d25a');
     bodyGrad.addColorStop(1, '#c99a2c');
     g.fillStyle = bodyGrad;
     g.fillRect(px, py, w, h);
-    // suit band
     g.fillStyle = '#3b4a63';
     g.fillRect(px, game.run.gravity > 0 ? py + h - 9 : py, w, 9);
-    // helmet
     g.fillStyle = '#2a3448';
     g.fillRect(px - 2, game.run.gravity > 0 ? py - 6 : py + h - 4, w + 4, 8);
-    // eyes
     g.fillStyle = '#161616';
     const eyeY = game.run.gravity > 0 ? py + 12 : py + h - 20;
     g.fillRect(px + (b.facing > 0 ? w - 9 : 5), eyeY, 4, 5);
     g.fillRect(px + (b.facing > 0 ? w - 17 : 13), eyeY, 4, 5);
-    // gravity arrow
     const ax = px + w / 2;
     const ay = game.run.gravity > 0 ? py - 16 : py + h + 16;
     const d = game.run.gravity > 0 ? 1 : -1;
@@ -211,7 +197,6 @@ export function createRenderer(canvas) {
     const mapH = world.height * scale;
     const ox = VIEW.width - MAP_W - 20;
     const oy = VIEW.height - mapH - 20;
-    // frame
     g.fillStyle = 'rgba(8,10,20,0.6)';
     roundRect(g, ox - 6, oy - 6, MAP_W + 12, mapH + 12, 8);
     g.fill();
@@ -242,7 +227,7 @@ export function createRenderer(canvas) {
 
   function drawHud(game) {
     const { run } = game;
-    panel(14, 14, 390, 92);
+    panel(14, 14, 390, 108);
     g.textAlign = 'left';
     g.fillStyle = '#ffffff';
     g.font = `bold 22px ${FONT}`;
@@ -257,7 +242,6 @@ export function createRenderer(canvas) {
     g.font = `14px ${FONT}`;
     g.fillText(formatTime(run.time), 260, 70);
 
-    // air
     g.fillStyle = 'rgba(0,0,0,0.5)';
     roundRect(g, 28, 80, 180, 12, 6);
     g.fill();
@@ -269,6 +253,10 @@ export function createRenderer(canvas) {
     g.fillStyle = '#ffffff';
     g.font = `11px ${FONT}`;
     g.fillText(`AIR ${Math.round(run.air)}%`, 216, 90);
+
+    g.fillStyle = '#9fe0ff';
+    g.font = `bold 12px ${FONT}`;
+    g.fillText(TWIST_HINT, 28, 104);
 
     HOTBAR.forEach((id, i) => {
       const x = VIEW.width / 2 - 96 + i * 64;
@@ -313,7 +301,6 @@ export function createRenderer(canvas) {
   function card(lines, accent = '#ffffff') {
     g.fillStyle = 'rgba(6,8,16,0.72)';
     g.fillRect(0, 0, VIEW.width, VIEW.height);
-    // vignette
     const vg = g.createRadialGradient(VIEW.width / 2, VIEW.height / 2, 100, VIEW.width / 2, VIEW.height / 2, VIEW.width * 0.7);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
     vg.addColorStop(1, 'rgba(0,0,0,0.35)');
@@ -343,13 +330,13 @@ export function createRenderer(canvas) {
         ['A voxel sandbox where gravity flips.', 22, 252, '#c9d6e8'],
         ['Three flip-gems are buried in the island below,', 18, 300, '#ffffff'],
         ['three hang in the island above: flip gravity to walk its underside.', 18, 326, '#ffffff'],
-        ['Gravity flips loose blocks too, so a good build changes with it.', 17, 360, '#9fe0ff'],
-        ['', 0, 0],
-        ['A / D walk    W or Space jump    G flips gravity', 17, 416, '#9fe0ff'],
-        ['Left click dig    Right click place    1-3 pick a block', 17, 442, '#9fe0ff'],
-        ['Air drains as you dig. Fall off the world and the void keeps you.', 16, 480, '#ffb3a0'],
-        ['Press Space or click to start', 24, 532, '#ffe14a'],
-        [best > 0 ? `Best time ${formatTime(best)}` : '', 16, 572, '#c9d6e8'],
+        [TWIST_HINT, 24, 372, '#9fe0ff'],
+        ['Gravity flips loose blocks too, so a good build changes with it.', 17, 402, '#9fe0ff'],
+        ['A / D walk    W or Space jump    G flips gravity', 17, 448, '#9fe0ff'],
+        ['Left click dig    Right click place    1-3 pick a block', 17, 474, '#9fe0ff'],
+        ['Air drains as you dig. Fall off the world and the void keeps you.', 16, 510, '#ffb3a0'],
+        ['Press Space or click to start', 24, 560, '#ffe14a'],
+        [best > 0 ? `Best time ${formatTime(best)}` : '', 16, 600, '#c9d6e8'],
       ]);
     } else if (run.mode === MODE_PAUSED) {
       drawHud(game);

@@ -24,7 +24,6 @@ function tone(freq, dur, type = 'square', gain = 0.08, slide = 0) {
 }
 
 export const sfx = {
-  // Browsers allow sound only after a gesture; until then the context stays suspended and silent.
   init() {
     const c = context();
     if (c && c.state === 'suspended') c.resume().catch(() => {});

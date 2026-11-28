@@ -1,4 +1,4 @@
-// Flipstone Quarry, a make.fun entry (Node 22, standard library only).
+// Flipstone Quarry entry (Node 22, standard library only): hand-in program.
 //
 // The game is this repository's game/ folder: plain static files a desktop browser loads with no
 // build step and no network request (game/index.html plus its ES modules). This program hands the

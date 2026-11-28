@@ -13,7 +13,6 @@ function play(game, seconds, controls = {}) {
   for (let t = 0; t < seconds; t += STEP) game.step(STEP, { ...IDLE, ...controls });
 }
 
-/** Dig the two cells under the digger and drop one tile. */
 function digDown(game) {
   const b = game.player.body;
   const y = Math.floor(b.y + (game.run.gravity > 0 ? 1.75 : -0.1));
@@ -22,7 +21,6 @@ function digDown(game) {
   play(game, 0.32);
 }
 
-/** Walk toward `targetX` with the given gravity, hopping over whatever is in the way. */
 function walkTo(game, targetX, seconds = 4) {
   for (let t = 0; t < seconds; t += STEP) {
     const dx = targetX - (game.player.body.x + 0.37);
@@ -31,7 +29,6 @@ function walkTo(game, targetX, seconds = 4) {
   }
 }
 
-/** The flip-gem buried in the bottom island nearest the digger's column. */
 function belowGem(game) {
   const body = game.player.body;
   const buried = game.world.state.gems
@@ -52,7 +49,6 @@ export function stageShot(name, game) {
   play(game, 0.6);
 
   if (name === 'end') {
-    // Dig down after a buried gem for real, then let the air run out: the run ends underground.
     const spot = belowGem(game);
     if (spot) {
       walkTo(game, spot[0], 6);
@@ -66,7 +62,6 @@ export function stageShot(name, game) {
     return 0;
   }
 
-  // Dig down toward the nearest gem buried in the bottom island.
   const spot = belowGem(game);
   if (spot) {
     const [gx, gy] = spot;
@@ -76,7 +71,6 @@ export function stageShot(name, game) {
     if (game.world.get(gx, gy) === GEM) game.digAt(gx, gy);
     walkTo(game, gx + 2, 2);
   }
-  // Open a small room beside the digger, then build in it, so the frame shows placing too.
   const b = game.player.body;
   const dir = b.facing > 0 ? 1 : -1;
   for (let dx = 1; dx <= 2; dx += 1) {
@@ -88,7 +82,6 @@ export function stageShot(name, game) {
   game.run.slot = 2;
   game.placeAt(Math.floor(b.x + 0.37) + dir * 2, Math.floor(b.y));
 
-  // Flip gravity and let the digger fall up until it lands on the island's underside.
   game.flipGravity();
   for (let t = 0; t < 3; t += STEP) {
     game.step(STEP, IDLE);

@@ -1,6 +1,5 @@
 // Every tuning number of Flipstone Quarry in one place. Tiles are the unit of length; seconds the
 // unit of time. Gravity can point down (normal) or up (flipped).
-
 export const STEP = 1 / 60;
 export const VIEW = { width: 1280, height: 720 };
 export const TILE = 32;
@@ -16,7 +15,7 @@ export const GRASS = 1;
 export const DIRT = 2;
 export const STONE = 3;
 export const SAND = 4;
-export const CRYSTAL = 5; // loose ore that falls with gravity
+export const CRYSTAL = 5;
 export const GEM = 6;
 export const LAVA = 7;
 export const BEDROCK = 8;
@@ -37,3 +36,4 @@ export const HOTBAR = [DIRT, SAND, STONE];
 export const PLAYER = { width: 0.75, height: 1.7, speed: 6.5, jump: 12.5, gravity: 34, reach: 5.5 };
 export const BEST_KEY = 'flipstone-quarry-best';
 export const GRAVITY_BTN = { x: VIEW.width - 160, y: 16, w: 144, h: 44 };
+export const TWIST_HINT = 'Press G to flip gravity';

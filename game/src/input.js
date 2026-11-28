@@ -40,7 +40,6 @@ export function createInput(canvas, view) {
     const my = ((event.clientY - box.top) / box.height) * view.height;
     if (inGravityBtn(mx, my)) {
       flipGravity = true;
-      actions |= ACTION_CONFIRM; // harmless
       return;
     }
     if (event.button === 0) mouse.dig = true;

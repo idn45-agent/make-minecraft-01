@@ -41,7 +41,7 @@ function runGame() {
   let best = readBest();
   let accumulator = 0;
   let last = performance.now();
-  let prevGems = 0, prevGravity = 1, prevDug = 0, prevPlaced = 0, prevMode = game.run.mode;
+  let prevGems = 0, prevGravity = 1, prevDug = 0, prevPlaced = 0;
 
   function finish() {
     if (game.run.mode === MODE_WON && (best === 0 || game.run.time < best)) {
@@ -76,7 +76,7 @@ function runGame() {
       if (run.gravity !== prevGravity) sfx.flip();
       if (run.mode === MODE_LOST && before === MODE_PLAY) sfx.fail();
       if (run.mode === MODE_WON && before === MODE_PLAY) sfx.win();
-      prevGems = run.gems; prevDug = run.dug; prevPlaced = run.placed; prevGravity = run.gravity; prevMode = run.mode;
+      prevGems = run.gems; prevDug = run.dug; prevPlaced = run.placed; prevGravity = run.gravity;
       accumulator -= STEP;
     }
     renderer.draw(game, input.mouse, best);

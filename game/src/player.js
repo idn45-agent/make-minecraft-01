@@ -13,7 +13,7 @@ export function createPlayer(world) {
       const row = surface >= 0 ? surface : world.topAt(x);
       body.y = row - PLAYER.height - 0.01;
     } else {
-      body.y = world.bottomAt(x) + 1.01; // the top of the body just under the island's underside
+      body.y = world.bottomAt(x) + 1.01;
     }
     body.vx = 0; body.vy = 0;
     body.onGround = false;
@@ -48,11 +48,8 @@ export function createPlayer(world) {
     } else {
       const movingWithGravity = (g > 0 && body.vy > 0) || (g < 0 && body.vy < 0);
       if (movingWithGravity) {
-        if (g > 0) {
-          body.y = Math.floor(ny + PLAYER.height) - PLAYER.height - 0.001;
-        } else {
-          body.y = Math.ceil(ny);
-        }
+        if (g > 0) body.y = Math.floor(ny + PLAYER.height) - PLAYER.height - 0.001;
+        else body.y = Math.ceil(ny);
         body.onGround = true;
       } else {
         if (g > 0) body.y = Math.ceil(ny);

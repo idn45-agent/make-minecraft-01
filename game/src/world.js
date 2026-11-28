@@ -14,8 +14,8 @@ export function createWorld(random) {
   const state = {
     cells,
     gems: [],
-    surface: new Int16Array(w).fill(-1),  // top row of the bottom island, -1 where there is none
-    ceiling: new Int16Array(w).fill(-1),  // bottom row of the top island, -1 where there is none
+    surface: new Int16Array(w).fill(-1),
+    ceiling: new Int16Array(w).fill(-1),
     fallClock: 0,
     gravity: 1,
   };
@@ -40,7 +40,6 @@ export function createWorld(random) {
     state.surface.fill(-1);
     state.ceiling.fill(-1);
 
-    // The bottom island: rolling grass on top, a dirt crust, stone beneath, bedrock at the floor.
     let ground = BOTTOM_ISLAND.surface;
     for (let x = BOTTOM_ISLAND.left; x < w - BOTTOM_ISLAND.left; x += 1) {
       ground += Math.round((random() - 0.5) * 2.4);
@@ -53,7 +52,6 @@ export function createWorld(random) {
       set(x, h - 1, BEDROCK);
     }
 
-    // The upside-down island: its flat top sits near the roof, its underside rolls.
     let underside = 9;
     for (let x = TOP_ISLAND.left; x < w - TOP_ISLAND.left; x += 1) {
       underside += Math.round((random() - 0.5) * 2.4);
@@ -65,7 +63,6 @@ export function createWorld(random) {
       }
     }
 
-    // Sand and crystal veins in both islands; both kinds fall when nothing holds them up.
     for (let vein = 0; vein < 16; vein += 1) {
       const id = random() < 0.55 ? SAND : CRYSTAL;
       const x = Math.floor(random() * w);
@@ -74,13 +71,11 @@ export function createWorld(random) {
       carveOre(x, y, id, 9, () => true);
     }
 
-    // Lava pools in the floor of the bottom island: dig into one and the run ends.
     for (let pool = 0; pool < 4; pool += 1) {
       const cx = 10 + Math.floor(random() * (w - 20));
       for (let dx = -3; dx <= 3; dx += 1) for (let dy = 0; dy < 2; dy += 1) set(cx + dx, h - 3 - dy, LAVA);
     }
 
-    // Three flip-gems buried below, three in the roof above.
     for (let i = 0; i < GEMS_BELOW; i += 1) {
       const x = Math.round(8 + ((i + 0.5) / GEMS_BELOW) * (w - 16) + (random() - 0.5) * 7);
       const px = Math.max(1, Math.min(w - 2, x));
@@ -99,7 +94,6 @@ export function createWorld(random) {
     }
   }
 
-  /** Dig the cell; returns the block that was there (grass digs out as dirt), or AIR when nothing could be dug. */
   function dig(x, y) {
     const id = get(x, y);
     if (id === AIR || id === BEDROCK || id === LAVA || !inside(x, y)) return AIR;
@@ -107,14 +101,12 @@ export function createWorld(random) {
     return id === GRASS ? DIRT : id;
   }
 
-  /** Place block `id` in an empty cell; false when the cell is taken. */
   function place(x, y, id) {
     if (!inside(x, y) || get(x, y) !== AIR) return false;
     set(x, y, id);
     return true;
   }
 
-  /** The twist: every loose block with nothing under it (the way gravity points) drops one tile. */
   function settle(dt, gravity) {
     state.gravity = gravity;
     state.fallClock += dt;
@@ -138,13 +130,11 @@ export function createWorld(random) {
     return fell;
   }
 
-  /** The first solid row of column x from the top (the bottom island's surface). */
   function topAt(x) {
     for (let y = 0; y < h; y += 1) if (solid(x, y)) return y;
     return h - 1;
   }
 
-  /** The underside of the top island in column x: the last solid row of the run that starts at the roof. */
   function bottomAt(x) {
     let y = 0;
     while (y < h && !solid(x, y)) y += 1;
