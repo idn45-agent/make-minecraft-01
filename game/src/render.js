@@ -598,6 +598,8 @@ export function createRenderer(canvas) {
     g.fillStyle = 'rgba(255,255,255,0.82)';
     g.font = `800 15px ${FONT}`;
     g.fillText(`SCORE ${run.score}`, 30, 84);
+    g.fillStyle = 'rgba(143,252,241,0.88)';
+    g.fillText(`FLIPS ${run.flips}`, 150, 84);
     g.fillStyle = 'rgba(0,0,0,0.32)';
     rounded(252, 68, 94, 24, 12);
     g.fill();
@@ -767,6 +769,37 @@ export function createRenderer(canvas) {
       g.fillText(run.message, VIEW.width / 2, 147);
       g.globalAlpha = 1;
       g.textAlign = 'left';
+    }
+
+    // Big, unmistakable flip moment: a banner that pops on every gravity flip.
+    if (run.flipBannerTime > 0) {
+      const total = 1.3;
+      const elapsed = total - run.flipBannerTime;
+      const fadeIn = Math.min(1, elapsed / 0.16);
+      const fadeOut = Math.min(1, run.flipBannerTime / 0.32);
+      const alpha = fadeIn * fadeOut;
+      if (alpha > 0.01) {
+        g.save();
+        g.globalAlpha = alpha;
+        const bw = 400;
+        const bh = 76;
+        const bx = VIEW.width / 2 - bw / 2;
+        const by = 316;
+        panel(bx, by, bw, bh, 0.74, 18);
+        g.strokeStyle = run.gravity < 0 ? 'rgba(143,252,241,0.85)' : 'rgba(255,226,130,0.85)';
+        g.lineWidth = 2;
+        rounded(bx, by, bw, bh, 18);
+        g.stroke();
+        g.textAlign = 'center';
+        g.fillStyle = run.gravity < 0 ? '#bffcf6' : '#ffe9a3';
+        g.font = `900 34px ${FONT}`;
+        g.fillText('GRAVITY FLIPPED!', VIEW.width / 2, by + 46);
+        g.fillStyle = 'rgba(255,255,255,0.72)';
+        g.font = `700 13px ${FONT}`;
+        g.fillText(run.gravity > 0 ? 'The floor is yours again' : 'The ceiling is your floor', VIEW.width / 2, by + 66);
+        g.restore();
+        g.textAlign = 'left';
+      }
     }
 
   }

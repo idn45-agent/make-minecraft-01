@@ -132,6 +132,10 @@ export function stageShot(name, game) {
   game.run.chargeClock = 0;
   game.run.message = 'Gravity up — mine the island from below';
   game.run.messageTime = 2.4;
+  // Keep the flip banner on screen but drop the white flash so the palette stays readable.
+  game.run.flipBannerTime = 1.1;
+  game.camera.flash = 0;
+  game.camera.shake = 0;
 
   // Frame the whole chasm: hanging island above, floor island below.
   const px = (player.body.x + 0.36) * TILE;

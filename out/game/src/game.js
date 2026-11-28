@@ -39,6 +39,8 @@ export function createGame(random) {
     dug: 0,
     placed: 0,
     gravity: 1,
+    flips: 0,
+    flipBannerTime: 0,
     message: '',
     messageTime: 0,
     cause: '',
@@ -107,6 +109,7 @@ export function createGame(random) {
     run.invuln = Math.max(0, run.invuln - dt);
     run.cooldown = Math.max(0, run.cooldown - dt);
     run.messageTime = Math.max(0, run.messageTime - dt);
+    run.flipBannerTime = Math.max(0, run.flipBannerTime - dt);
     if (run.messageTime === 0 && run.message) run.message = '';
   }
 
@@ -148,7 +151,7 @@ export function createGame(random) {
       time: 0, score: 0, gems: 0, hearts: HEARTS,
       charges: FLIP.max, chargeClock: 0, cooldown: 0, invuln: 0,
       slot: 0, carried: { ...START_CARRIED }, dug: 0, placed: 0,
-      gravity: 1, message: '', messageTime: 0, cause: '', bonus: 0,
+      gravity: 1, flips: 0, flipBannerTime: 0, message: '', messageTime: 0, cause: '', bonus: 0,
       settleClock: 0, digClock: 0, placeClock: 0, deepest: 0,
     });
     world.state.gravity = 1;
@@ -182,16 +185,19 @@ export function createGame(random) {
     }
     run.charges -= 1;
     run.cooldown = FLIP.cooldown;
+    run.flips += 1;
+    run.flipBannerTime = 1.3;
     run.gravity *= -1;
     world.state.gravity = run.gravity;
     const g = run.gravity;
     player.body.vy = player.body.vy * 0.2 + g * FLIP.boost;
     player.body.onGround = false;
     player.body.coyote = 0;
-    camera.shake = Math.max(camera.shake, 12);
-    camera.flash = 0.62;
+    camera.shake = Math.max(camera.shake, 16);
+    camera.flash = 0.85;
     camera.flashColor = g > 0 ? '255,238,186' : '146,208,255';
-    burstAroundPlayer('#8ffcf1', 26, 1.5);
+    burstAroundPlayer('#8ffcf1', 46, 2.0);
+    burstAroundPlayer(g > 0 ? '#ffe9a3' : '#b3d9ff', 24, 1.3);
     toast(g > 0 ? 'Gravity down — the floor is yours' : 'Gravity up — the ceiling is your floor');
     sfx.flip(g < 0);
     return true;
